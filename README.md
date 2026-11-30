@@ -4,12 +4,22 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-orange)](https://modelcontextprotocol.io/)
 [![CI](https://github.com/RivaExits0/forge-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RivaExits0/forge-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/RivaExits0/forge-mcp?label=v0.1.1)](https://github.com/RivaExits0/forge-mcp/releases/tag/v0.1.1)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)]()
 
 > **MCP (Model Context Protocol) server for game modding helpers.**
 > Run hex/offset/PE/APK/Unity/Unreal operations from inside **Claude Desktop** or any MCP client.
 
 ---
+
+## ✨ What's New in v0.1.1
+
+- 🔒 **Security hardening**: workspace traversal fixes, safe archive extraction
+  (anti-traversal, decompression-bomb protection), snapshot coverage for every write
+- 🔧 **`diagnose` dispatch fixed**: crash log parsing now calls the right module
+- 📦 **Install extras corrected**: `pip install "forge-mcp[full] @ git+..."`
+- 🧪 **45 tests** passing on Linux + Windows (Python 3.11/3.12)
+- 📋 **Lint & type checks** (ruff + mypy) in CI
 
 ## 🎯 What can it do?
 
