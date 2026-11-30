@@ -26,7 +26,7 @@
 | **Dynamic** | Frida hook script generation, trace diff (two text logs) |
 | **Diagnose** | Crash log parse, dependency check, mod conflict detection, bisect plan, load-order suggestion |
 | **Export** | IPS / xdelta patches, Cheat Engine `.CT` tables, changelog from job log |
-| **Undo** | Automatic snapshot before every write, single-command rollback |
+| **Undo** | Automatic snapshot before file writes, single-command rollback |
 
 ---
 
@@ -166,10 +166,10 @@ This tool is designed for **single-player modding of games you own**. The follow
 - **Only your own copies** — Works exclusively with game files you legally own and have local access to.
 - **Single-player only** — No support for online/multiplayer games, anti-cheat bypass, or DRM removal.
 - **Read-only originals** — The workspace keeps original files read-only; all edits happen on working copies.
-- **Automatic snapshots** — Every write operation creates a snapshot first; `undo` restores byte-for-byte (SHA-256 verified).
+- **Automatic snapshots** — Every single-file write creates a snapshot first; `undo` restores byte-for-byte (SHA-256 verified). Directory-producing operations (APK/Unity/Unreal extraction and Il2Cpp dumps) are documented exceptions.
 - **No binary execution** — Static analysis only; Unicorn emulation is fully isolated (no syscalls, no filesystem, no network).
 - **Frida on demand** — Frida scripts are generated for you to run manually on your own machine; the server never executes them.
-- **Path traversal blocked** — All paths are resolved inside the workspace root; escape attempts are rejected.
+- **Workspace and archive safety** — Workspace names are validated, workspace-relative writes are confined with `safe_path`, and archive extraction rejects `../`, absolute paths, symlinks, hardlinks, and special files. Input paths you explicitly pass to a tool are used as-is; this is a local tool, not a sandbox.
 
 ---
 
@@ -200,7 +200,7 @@ forge-mcp/
 │       ├── diagnose.py     # Crash, deps, conflicts, bisect, load order
 │       └── export.py       # IPS/xdelta, Cheat Engine .CT
 ├── profiles/               # Community game adapters
-└── tests/                  # 23 tests (core, hexops, modules, server E2E)
+└── tests/                  # 43 tests (core, hexops, modules, server E2E, security)
     ├── fixtures/           # Synthetic PE/APK/table files (no copyrighted content)
     └── make_fixtures.py    # Regenerates fixtures
 ```
@@ -211,7 +211,7 @@ forge-mcp/
 
 ```bash
 pip install -e .[full]
-pytest -q                    # 23 tests passing
+pytest -q                    # 43 tests passing
 python -m forge_mcp.server   # Stdio server (for MCP clients)
 ```
 
@@ -224,13 +224,13 @@ PYTHONPATH=src:tests python -m pytest -v
 
 ## 📦 Release
 
-- **Latest:** [v0.1.0](https://github.com/RivaExits0/forge-mcp/releases/tag/v0.1.0)
-- **Install from release:** `pip install git+https://github.com/RivaExits0/forge-mcp.git@v0.1.0[full]`
+- **Latest:** [v0.1.1](https://github.com/RivaExits0/forge-mcp/releases/tag/v0.1.1)
+- **Install from release:** `pip install git+https://github.com/RivaExits0/forge-mcp.git@v0.1.1[full]`
 
 ### Create Release (run locally)
 ```bash
-git tag -a v0.1.0 -m "forge-mcp v0.1.0: Initial release"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "forge-mcp v0.1.1: Security hardening"
+git push origin v0.1.1
 ```
 
 ---

@@ -18,8 +18,20 @@ def _snap_dir(ws_dir: str) -> str:
     return d
 
 
-def take_snapshot(ws_dir: str, target_path: str, reason: str = "") -> str:
-    """Copy *target_path* into a snapshot; return snapshot id."""
+def take_snapshot(ws_dir: str, target_path: str, reason: str = "",
+                  allow_missing: bool = False) -> str:
+    """Copy *target_path* into a snapshot; return snapshot id.
+
+    If the target does not exist and *allow_missing* is true, record a
+    ``kind: created`` snapshot instead. Restoring that snapshot removes the
+    file, which makes undo work for newly created artifacts too.
+    """
+    target_path = os.path.abspath(target_path)
+    exists = os.path.isfile(target_path)
+    if not exists and not allow_missing:
+        raise FileNotFoundError(target_path)
+    if os.path.isdir(target_path):
+        raise IsADirectoryError(target_path)
     snap_dir = _snap_dir(ws_dir)
     sid = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     h = hashlib.sha1(target_path.encode()).hexdigest()[:6]
@@ -27,14 +39,17 @@ def take_snapshot(ws_dir: str, target_path: str, reason: str = "") -> str:
     dest = os.path.join(snap_dir, sid)
     ensure_dir(dest)
     base = os.path.basename(target_path)
-    copy_file(target_path, os.path.join(dest, base))
+    kind = "file" if exists else "created"
+    if exists:
+        copy_file(target_path, os.path.join(dest, base))
     meta = {
         "id": sid,
         "target": target_path,
         "basename": base,
         "reason": reason,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "sha256": sha256_file(target_path),
+        "kind": kind,
+        "sha256": sha256_file(target_path) if exists else None,
     }
     write_file(os.path.join(dest, "meta.json"), json.dumps(meta, indent=2))
     return sid
@@ -64,6 +79,10 @@ def restore_snapshot(ws_dir: str, snapshot_id: str) -> str:
     meta = json.loads(read_file(os.path.join(dest, "meta.json")))
     target = meta["target"]
     base = meta["basename"]
+    if meta.get("kind") == "created":
+        if os.path.isfile(target):
+            os.remove(target)
+        return target
     src = os.path.join(dest, base)
     if not os.path.isfile(src):
         raise FileNotFoundError(src)

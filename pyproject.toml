@@ -1,6 +1,6 @@
 [project]
 name = "forge-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server for game modding helpers (hex, offsets, PE, APK, Unity/Unreal, tables, archives)."
 readme = "README.md"
 requires-python = ">=3.11"

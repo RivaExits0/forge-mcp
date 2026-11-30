@@ -100,8 +100,8 @@ def apk_manifest(apk_path: str) -> Dict[str, Any]:
             sources.append(tool + "(partial)")
     if not text:
         try:
-            z = zipfile.ZipFile(apk_path)
-            raw = z.read("AndroidManifest.xml")
+            with zipfile.ZipFile(apk_path) as z:
+                raw = z.read("AndroidManifest.xml")
             if raw[:5] == b"<?xml" or b"<manifest" in raw[:200]:
                 text = raw.decode("utf-8", "replace")
                 sources.append("zip(plain-xml)")
@@ -124,8 +124,8 @@ def apk_manifest(apk_path: str) -> Dict[str, Any]:
     exported = len(re.findall(r"exported[\"']?\s*[:=]\s*[\"']?true", text, re.I))
     native_libs = []
     try:
-        z = zipfile.ZipFile(apk_path)
-        native_libs = [n for n in z.namelist() if n.endswith(".so")][:100]
+        with zipfile.ZipFile(apk_path) as z:
+            native_libs = [n for n in z.namelist() if n.endswith(".so")][:100]
     except Exception:
         pass
     return {
@@ -161,11 +161,20 @@ def smali_search(src_dir: str, query: str, limit: int = 100) -> List[Dict[str, A
     return hits
 
 
-def smali_patch(src_dir: str, file_rel: str, old: str, new: str, dry_run: bool = True) -> Dict[str, Any]:
+def smali_file_path(src_dir: str, file_rel: str) -> str:
+    """Resolve a smali file below *src_dir*, rejecting traversal."""
     src_root = os.path.realpath(src_dir)
     p = os.path.realpath(os.path.join(src_root, file_rel))
-    if p != src_root and not p.startswith(src_root + os.sep):
-        return {"error": "path escapes source directory"}
+    if p == src_root or not p.startswith(src_root + os.sep):
+        raise ValueError("path escapes source directory")
+    return p
+
+
+def smali_patch(src_dir: str, file_rel: str, old: str, new: str, dry_run: bool = True) -> Dict[str, Any]:
+    try:
+        p = smali_file_path(src_dir, file_rel)
+    except ValueError as exc:
+        return {"error": str(exc)}
     if not os.path.isfile(p):
         return {"error": f"file not found: {p}"}
     content = read_file(p)
@@ -199,7 +208,6 @@ def native_lib_info(so_path: str) -> Dict[str, Any]:
 
 def resource_extract(apk_path: str, out_dir: str, pattern: Optional[str] = None) -> Dict[str, Any]:
     ensure_dir(out_dir)
-    z = zipfile.ZipFile(apk_path)
     extracted = []
     import fnmatch
     with zipfile.ZipFile(apk_path) as z:

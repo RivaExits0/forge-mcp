@@ -12,7 +12,12 @@ try:
 except Exception:
     from mcp.server.mcpserver import MCPServer as FastMCP
 
-from forge_mcp.core.workspace import WorkspaceManager, safe_path, sha256_file
+from forge_mcp.core.workspace import (
+    WorkspaceManager,
+    safe_path,
+    sha256_file,
+    validate_workspace_name,
+)
 from forge_mcp.core.snapshot import take_snapshot, list_snapshots, restore_snapshot, latest_snapshot_for
 from forge_mcp.core.job_log import append, read, changelog
 from forge_mcp.core.paging import require_paging, page
@@ -35,9 +40,12 @@ def _to_json(obj: Any) -> str:
 def _validate_path(path: str) -> str:
     if not path or not isinstance(path, str):
         raise ValueError("path must be a non-empty string")
-    norm = os.path.normpath(path)
-    if norm.startswith("..") or ".." in norm.split(os.sep):
-        raise ValueError(f"unsafe path (traversal): {path}")
+    if "\x00" in path:
+        raise ValueError("path contains a NUL byte")
+    norm = os.path.abspath(os.path.expanduser(os.path.normpath(path)))
+    # This is an input-path check, not a sandbox: users may point at game
+    # files anywhere on their machine. Workspace-relative writes are checked
+    # again by safe_path()/workspace_name validation.
     return norm
 
 
@@ -58,8 +66,11 @@ def _write_bytes(path: str, data: bytes) -> None:
     write_file(path, data, binary=True)
 
 
-def _snapshot_before(ws, target: str, reason: str) -> str:
-    return take_snapshot(ws.dir, target, reason=reason)
+def _snapshot_before(ws, target: str, reason: str, allow_missing: bool = False) -> str | None:
+    """Snapshot a file before a write; skip directories (documented exception)."""
+    if os.path.isdir(target):
+        return None
+    return take_snapshot(ws.dir, target, reason=reason, allow_missing=allow_missing)
 
 
 @mcp.tool()
@@ -76,6 +87,7 @@ def open_game(game_name: str, source_path: Optional[str] = None,
         profile_dir: Path to a profile/adaptor folder. Optional.
     """
     try:
+        validate_workspace_name(game_name)
         ws = MANAGER.create(game_name) if game_name not in MANAGER.list() else MANAGER.open(game_name)
         ws.ensure()
         result = {"game": game_name, "workspace": ws.dir}
@@ -294,8 +306,12 @@ def edit(module: str, action: str, params: Optional[Dict[str, Any]] = None) -> s
         if module == "apk":
             if action == "smali_patch":
                 src_dir = _validate_path(params["src_dir"])
+                dry = params.get("dry_run", True)
+                if not dry:
+                    target = apk.smali_file_path(src_dir, params["file_rel"])
+                    _snapshot_before(ws, target, reason="smali_patch")
                 return _to_json(apk.smali_patch(src_dir, params["file_rel"], params["old"],
-                                                params["new"], dry_run=params.get("dry_run", True)))
+                                                params["new"], dry_run=dry))
         if module == "tables":
             if action == "clone_entry":
                 path = _validate_path(params.get("path") or MANAGER.work_path(ws))
@@ -351,16 +367,21 @@ def edit(module: str, action: str, params: Optional[Dict[str, Any]] = None) -> s
             if action == "write_template":
                 schema = params.get("schema", {})
                 out_path = _validate_path(params["out_path"])
+                _snapshot_before(ws, out_path, reason="write_template", allow_missing=True)
                 return _to_json(formatlab.write_template(params.get("format", "ksy"), schema, out_path))
         if module == "archives":
             if action == "repack":
+                out_path = _validate_path(params["out_path"])
+                _snapshot_before(ws, out_path, reason="repack", allow_missing=True)
                 return _to_json(archives.repack_archive(_validate_path(params["src_dir"]),
-                                                       _validate_path(params["out_path"]),
+                                                       out_path,
                                                        format=params.get("format", "zip")))
         if module == "apk":
             if action == "apk_repack":
+                out_apk = _validate_path(params["out_apk"])
+                _snapshot_before(ws, out_apk, reason="apk_repack", allow_missing=True)
                 return _to_json(apk.apk_repack(_validate_path(params["src_dir"]),
-                                               _validate_path(params["out_apk"]),
+                                               out_apk,
                                                sign=params.get("sign", True),
                                                keystore=params.get("keystore"),
                                                keypass=params.get("keypass"),
@@ -372,13 +393,21 @@ def edit(module: str, action: str, params: Optional[Dict[str, Any]] = None) -> s
                 data = None
                 if params.get("data_hex"):
                     data = bytes.fromhex(params["data_hex"].replace(" ", ""))
-                return _to_json(unity.unity_assets(path, action=params.get("subaction", "list"),
+                subaction = params.get("subaction", "list")
+                if subaction == "replace" and data is not None:
+                    _snapshot_before(ws, path + ".modified", reason="unity_replace",
+                                     allow_missing=True)
+                return _to_json(unity.unity_assets(path, action=subaction,
                                                   entry=params.get("entry"), out_dir=params.get("out_dir"),
                                                   data=data))
         if module == "unreal":
             if action == "unreal_pak":
+                subaction = params.get("subaction", "list")
+                if subaction == "pack" and params.get("out_pak"):
+                    _snapshot_before(ws, _validate_path(params["out_pak"]), reason="unreal_pack",
+                                     allow_missing=True)
                 return _to_json(unreal.unreal_pak(_validate_path(params["pak_path"]),
-                                                  action=params.get("subaction", "list"),
+                                                  action=subaction,
                                                   out_dir=params.get("out_dir"),
                                                   aes_key=params.get("aes_key"),
                                                   src_dir=params.get("src_dir"),
@@ -428,8 +457,12 @@ def patch_code(module: str, action: str, params: Optional[Dict[str, Any]] = None
                                                 params.get("binary"), params.get("out_dir")))
         if module == "dynamic":
             if action == "frida_script":
+                output_path = params.get("output_path")
+                if output_path:
+                    _snapshot_before(_get_ws(), _validate_path(output_path),
+                                     reason="frida_script", allow_missing=True)
                 return _to_json(dynamic.frida_script(params["target"], params["hook"],
-                                                    output_path=params.get("output_path")))
+                                                    output_path=output_path))
         return _to_json({"error": f"unknown patch_code module/action: {module}/{action}"})
     except Exception as exc:
         return f"error: {exc}"
@@ -448,27 +481,35 @@ def rebuild(module: str, action: str, params: Optional[Dict[str, Any]] = None) -
     """
     params = params or {}
     try:
+        ws = _get_ws()
         if module == "tables":
             if action == "rebuild_offsets":
-                path = _validate_path(params.get("path") or MANAGER.work_path(_get_ws()))
+                path = _validate_path(params.get("path") or MANAGER.work_path(ws))
                 data = _read_bytes(path)
                 return _to_json(tables.rebuild_offsets(bytearray(data), params.get("schema", {})))
             if action == "validate":
-                path = _validate_path(params.get("path") or MANAGER.work_path(_get_ws()))
+                path = _validate_path(params.get("path") or MANAGER.work_path(ws))
                 data = _read_bytes(path)
                 return _to_json(tables.validate_table(data, params.get("schema", {})))
         if module == "archives":
             if action == "repack":
+                out_path = _validate_path(params["out_path"])
+                _snapshot_before(ws, out_path, reason="repack", allow_missing=True)
                 return _to_json(archives.repack_archive(_validate_path(params["src_dir"]),
-                                                       _validate_path(params["out_path"]),
+                                                       out_path,
                                                        format=params.get("format", "zip")))
         if module == "apk":
             if action == "apk_repack":
+                out_apk = _validate_path(params["out_apk"])
+                _snapshot_before(ws, out_apk, reason="apk_repack", allow_missing=True)
                 return _to_json(apk.apk_repack(_validate_path(params["src_dir"]),
-                                               _validate_path(params["out_apk"]),
+                                               out_apk,
                                                sign=params.get("sign", True)))
         if module == "unreal":
             if action == "unreal_pak":
+                if params.get("subaction", "pack") == "pack" and params.get("out_pak"):
+                    _snapshot_before(ws, _validate_path(params["out_pak"]), reason="unreal_pack",
+                                     allow_missing=True)
                 return _to_json(unreal.unreal_pak(_validate_path(params["pak_path"]),
                                                   action=params.get("subaction", "pack"),
                                                   out_dir=params.get("out_dir"),
@@ -530,15 +571,20 @@ def export(module: str, action: str, params: Optional[Dict[str, Any]] = None) ->
     """
     params = params or {}
     try:
+        ws = _get_ws()
         if module == "patch":
             if action == "export_patch":
                 orig = _read_bytes(_validate_path(params["original_path"]))
                 mod = _read_bytes(_validate_path(params["modified_path"]))
-                return _to_json(export_mod.export_patch(orig, mod, _validate_path(params["out_path"]),
+                out_path = _validate_path(params["out_path"])
+                _snapshot_before(ws, out_path, reason="export_patch", allow_missing=True)
+                return _to_json(export_mod.export_patch(orig, mod, out_path,
                                                    fmt=params.get("fmt", "ips")))
             if action == "make_trainer_table":
+                out_path = _validate_path(params["out_path"])
+                _snapshot_before(ws, out_path, reason="make_trainer_table", allow_missing=True)
                 return _to_json(export_mod.make_trainer_table(params.get("addresses", []),
-                                                          _validate_path(params["out_path"])))
+                                                          out_path))
         if module == "diagnose":
             if action == "changelog":
                 ws = _get_ws()
