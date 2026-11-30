@@ -149,7 +149,8 @@ def smali_search(src_dir: str, query: str, limit: int = 100) -> List[Dict[str, A
                 continue
             p = os.path.join(root, fn)
             try:
-                content = read_file(p)
+                raw_content = read_file(p)
+                content = raw_content if isinstance(raw_content, str) else raw_content.decode("utf-8", "replace")
                 for i, line in enumerate(content.splitlines(), 1):
                     if query in line:
                         hits.append({"file": os.path.relpath(p, src_dir),
@@ -178,6 +179,8 @@ def smali_patch(src_dir: str, file_rel: str, old: str, new: str, dry_run: bool =
     if not os.path.isfile(p):
         return {"error": f"file not found: {p}"}
     content = read_file(p)
+    if isinstance(content, bytes):
+        content = content.decode("utf-8", "replace")
     count = content.count(old)
     if count == 0:
         return {"error": "pattern not found", "matches": 0}
@@ -193,10 +196,10 @@ def native_lib_info(so_path: str) -> Dict[str, Any]:
     try:
         import lief
         binf = lief.parse(so_path)
-        exports = [e.name for e in binf.exported_functions][:200]
-        imports = [i.name for i in binf.imported_functions][:200]
-        return {"path": so_path, "format": str(binf.format) if hasattr(binf, "format") else "ELF",
-                "arch": str(binf.header.machine_type) if hasattr(binf, "header") else None,
+        exports = [e.name for e in binf.exported_functions][:200]  # type: ignore[union-attr]
+        imports = [i.name for i in binf.imported_functions][:200]  # type: ignore[union-attr]
+        return {"path": so_path, "format": str(binf.format) if hasattr(binf, "format") else "ELF",  # type: ignore[union-attr]
+                "arch": str(binf.header.machine_type) if hasattr(binf, "header") else None,  # type: ignore[union-attr]
                 "exports": exports, "imports": imports}
     except Exception as e:
         readelf = find_executable("readelf")
@@ -233,7 +236,8 @@ def il2cpp_dump(global_metadata: str, binary: Optional[str] = None,
                 out_dir: Optional[str] = None) -> Dict[str, Any]:
     if not os.path.isfile(global_metadata):
         return {"error": f"file not found: {global_metadata}"}
-    data = read_file(global_metadata, binary=True)
+    raw = read_file(global_metadata, binary=True)
+    data = raw if isinstance(raw, (bytes, bytearray)) else raw.encode()
     import struct
     magic = struct.unpack_from("<I", data, 0)[0] if len(data) >= 4 else 0
     strs = []

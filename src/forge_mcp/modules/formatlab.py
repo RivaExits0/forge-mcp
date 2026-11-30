@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import struct
 import zlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from forge_mcp.core.platform_utils import read_file, write_file, ensure_dir
+from forge_mcp.core.platform_utils import write_file, ensure_dir
 
 
 def entropy_map(data: bytes, block_size: int = 256) -> List[Dict[str, Any]]:
@@ -79,7 +78,8 @@ def try_decode(data: bytes, methods: Optional[List[str]] = None) -> List[Dict[st
 
 def guess_fields(data: bytes, max_fields: int = 20) -> List[Dict[str, Any]]:
     cands = []
-    cur = bytearray(); start = None
+    cur = bytearray()
+    start = None
     for i, b in enumerate(data):
         if 32 <= b < 127:
             if start is None:
@@ -89,7 +89,8 @@ def guess_fields(data: bytes, max_fields: int = 20) -> List[Dict[str, Any]]:
             if len(cur) >= 4 and start is not None:
                 cands.append({"kind": "string", "offset": start, "length": len(cur),
                               "value": cur.decode("ascii", "replace")})
-            cur = bytearray(); start = None
+            cur = bytearray()
+        start = None
     if len(cur) >= 4 and start is not None:
         cands.append({"kind": "string", "offset": start, "length": len(cur),
                       "value": cur.decode("ascii", "replace")})
@@ -147,7 +148,7 @@ def write_template(format: str, schema: Dict[str, Any], out_path: str) -> Dict[s
 def validate_template(template_path: str, sample_files: List[str]) -> Dict[str, Any]:
     if not os.path.isfile(template_path):
         return {"ok": False, "error": "template not found"}
-    results = []
+    results: List[Dict[str, Any]] = []
     for sf in sample_files:
         if not os.path.isfile(sf):
             results.append({"file": sf, "error": "not found"})

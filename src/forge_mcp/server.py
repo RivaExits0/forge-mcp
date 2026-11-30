@@ -4,27 +4,27 @@ from __future__ import annotations
 
 import json
 import os
-import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp import FastMCP  # type: ignore[attr-defined]
 except Exception:
     from mcp.server.mcpserver import MCPServer as FastMCP
 
 from forge_mcp.core.workspace import (
     WorkspaceManager,
-    safe_path,
     sha256_file,
     validate_workspace_name,
 )
 from forge_mcp.core.snapshot import take_snapshot, list_snapshots, restore_snapshot, latest_snapshot_for
 from forge_mcp.core.job_log import append, read, changelog
 from forge_mcp.core.paging import require_paging, page
-from forge_mcp.core.profiles import load_profile, list_profiles
-from forge_mcp.core.external import find_executable, missing_message
+from forge_mcp.core.profiles import load_profile
 
-from forge_mcp.modules import hexops, pe, apk, unity, unreal, tables, archives, formatlab, dynamic, diagnose as diagnose_mod, export as export_mod
+from forge_mcp.modules import (
+    hexops, pe, apk, unity, unreal, tables, archives, formatlab,
+    dynamic, diagnose as diagnose_mod, export as export_mod,
+)
 
 mcp = FastMCP("forge-mcp")
 
@@ -58,7 +58,8 @@ def _get_ws(name: Optional[str] = None):
 
 def _read_bytes(path: str) -> bytes:
     from forge_mcp.core.platform_utils import read_file
-    return read_file(path, binary=True)
+    data = read_file(path, binary=True)
+    return data if isinstance(data, bytes) else data.encode()
 
 
 def _write_bytes(path: str, data: bytes) -> None:
@@ -95,7 +96,9 @@ def open_game(game_name: str, source_path: Optional[str] = None,
             sp = _validate_path(source_path)
             wp = MANAGER.import_file(ws, sp, logical="main")
             result["work_file"] = wp
-            result["original"] = MANAGER.original_path(ws, "main")
+            orig = MANAGER.original_path(ws, "main")
+            if orig is not None:
+                result["original"] = orig
         if profile_dir:
             prof = load_profile(_validate_path(profile_dir))
             STATE["profile"] = prof
@@ -361,8 +364,8 @@ def edit(module: str, action: str, params: Optional[Dict[str, Any]] = None) -> s
                 return _to_json(tables.rebuild_offsets(data, params.get("schema", {})))
             if action == "validate":
                 path = _validate_path(params.get("path") or MANAGER.work_path(ws))
-                data = _read_bytes(path)
-                return _to_json(tables.validate_table(data, params.get("schema", {})))
+                raw = _read_bytes(path)
+                return _to_json(tables.validate_table(raw, params.get("schema", {})))
         if module == "format":
             if action == "write_template":
                 schema = params.get("schema", {})
@@ -390,16 +393,16 @@ def edit(module: str, action: str, params: Optional[Dict[str, Any]] = None) -> s
         if module == "unity":
             if action == "unity_assets":
                 path = _validate_path(params["path"])
-                data = None
+                unity_data: Optional[bytes] = None
                 if params.get("data_hex"):
-                    data = bytes.fromhex(params["data_hex"].replace(" ", ""))
+                    unity_data = bytes.fromhex(params["data_hex"].replace(" ", ""))
                 subaction = params.get("subaction", "list")
-                if subaction == "replace" and data is not None:
+                if subaction == "replace" and unity_data is not None:
                     _snapshot_before(ws, path + ".modified", reason="unity_replace",
                                      allow_missing=True)
                 return _to_json(unity.unity_assets(path, action=subaction,
                                                   entry=params.get("entry"), out_dir=params.get("out_dir"),
-                                                  data=data))
+                                                  data=unity_data))
         if module == "unreal":
             if action == "unreal_pak":
                 subaction = params.get("subaction", "list")

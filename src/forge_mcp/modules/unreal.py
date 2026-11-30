@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from forge_mcp.core.external import find_executable, run_tool
 from forge_mcp.core.platform_utils import ensure_dir

@@ -1,4 +1,3 @@
-import os
 from forge_mcp.modules import hexops
 
 DATA = b"\x48\x8b\x05\x12\x34\x56\x78\x90\xcc" * 4 + b"Hello\x00World"
@@ -46,5 +45,5 @@ def test_checksum_fix():
     data = bytearray(b"hello")
     # append crc placeholder
     data += b"\x00\x00\x00\x00"
-    res = hexops.checksum_fix(data, algo="crc32", field_offset=5, field_size=4, region=(0, 5))
+    hexops.checksum_fix(data, algo="crc32", field_offset=5, field_size=4, region=(0, 5))
     assert data[5:9] == (zlib.crc32(b"hello") & 0xffffffff).to_bytes(4, "little")

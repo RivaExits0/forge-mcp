@@ -1,7 +1,5 @@
 import os
-import struct
 
-import pytest
 
 from forge_mcp.modules import pe, apk, tables
 

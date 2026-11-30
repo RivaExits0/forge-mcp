@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import pefile
 
 from forge_mcp.core.external import find_executable, run_tool
-from forge_mcp.core.platform_utils import read_file, ensure_dir, IS_WINDOWS
+from forge_mcp.core.platform_utils import read_file, ensure_dir
 
 
 def detect_compiler(pe: "pefile.PE", data: bytes, section_names: List[str]) -> List[Dict[str, Any]]:
@@ -57,6 +57,8 @@ def _entropy(data: bytes) -> float:
 def pe_info(path: str) -> Dict[str, Any]:
     pe = pefile.PE(path, fast_load=False)
     raw = read_file(path, binary=True)
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8", "replace")
     sections = []
     for s in pe.sections:
         name = s.Name.split(b"\x00")[0].decode("latin-1", "replace")
@@ -116,7 +118,8 @@ def find_function(pe_path: str, string_ref: Optional[str] = None,
                 if name.lower() in n.lower():
                     res.append({"name": n, "rva": e.address, "va": pe.OPTIONAL_HEADER.ImageBase + e.address})
     if string_ref:
-        data = read_file(pe_path, binary=True)
+        raw = read_file(pe_path, binary=True)
+        data = raw if isinstance(raw, bytes) else raw.encode("utf-8", "replace")
         needle = string_ref.encode("utf-8")
         offs = []
         i = 0
@@ -179,9 +182,11 @@ def match_across_builds(old_binary: str, new_binary: str, function_name: Optiona
     pe.close()
     if fo is None:
         return {"error": "could not map rva to file offset"}
-    data = read_file(old_binary, binary=True)
+    raw_old = read_file(old_binary, binary=True)
+    data = raw_old if isinstance(raw_old, bytes) else raw_old.encode("utf-8", "replace")
     sig = make_signature(data, fo, length=32)
-    newdata = read_file(new_binary, binary=True)
+    raw_new = read_file(new_binary, binary=True)
+    newdata = raw_new if isinstance(raw_new, bytes) else raw_new.encode("utf-8", "replace")
     vr = verify_signature(newdata, sig["signature"])
     return {"old": f, "signature": sig["signature"], "new_matches": vr["matches"],
             "new_offsets": vr["hit_offsets"], "unique": vr["unique"]}

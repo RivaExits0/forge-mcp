@@ -5,7 +5,6 @@ from __future__ import annotations
 import struct
 from typing import Any, Dict, List, Optional, Tuple
 
-from forge_mcp.core.platform_utils import read_file
 
 
 def hex_view(data: bytes, offset: int = 0, limit: int = 256) -> str:
@@ -214,9 +213,6 @@ def hex_patch(data: bytearray, offset: int, new_bytes: bytes, dry_run: bool = Tr
 
 def pointer_chain(data: bytes, base_addr: int, chain: List[int],
                   is_64: bool = True) -> Dict[str, Any]:
-    import struct
-    fmt = "<Q" if is_64 else "<I"
-    size = 8 if is_64 else 4
     cur = base_addr
     steps = []
     for off in chain:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import os
 import struct
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from forge_mcp.core.external import find_executable, run_tool
-from forge_mcp.core.platform_utils import read_file, write_file, ensure_dir
+from forge_mcp.core.platform_utils import write_file, ensure_dir
 
 
 def export_patch(original: bytes, modified: bytes, out_path: str, fmt: str = "ips") -> Dict[str, Any]:
@@ -40,18 +40,19 @@ def export_patch(original: bytes, modified: bytes, out_path: str, fmt: str = "ip
             out += modified[s:e]
         out += b"EOF"
         ensure_dir(os.path.dirname(out_path) or ".")
-        write_file(out_path, out, binary=True)
+        write_file(out_path, bytes(out), binary=True)
         return {"ok": True, "format": "ips", "path": out_path, "hunks": len(runs), "bytes": len(out)}
     if fmt == "xdelta":
         import tempfile
         d = tempfile.mkdtemp()
-        a = os.path.join(d, "orig.bin"); b = os.path.join(d, "mod.bin")
-        write_file(a, original, binary=True)
-        write_file(b, modified, binary=True)
+        orig_path = os.path.join(d, "orig.bin")
+        mod_path = os.path.join(d, "mod.bin")
+        write_file(orig_path, original, binary=True)
+        write_file(mod_path, modified, binary=True)
         xdelta = find_executable("xdelta3") or find_executable("xdelta")
         if not xdelta:
             return {"error": "xdelta3 not found. https://github.com/jmacd/xdelta"}
-        tr = run_tool(os.path.basename(xdelta), ["-e", "-s", a, b, out_path], timeout=300)
+        tr = run_tool(os.path.basename(xdelta), ["-e", "-s", orig_path, mod_path, out_path], timeout=300)
         return {"ok": tr.ok, "format": "xdelta", "path": out_path, "stderr": tr.stderr[-1000:]}
     return {"error": f"unsupported format {fmt}"}
 

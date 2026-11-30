@@ -1,10 +1,9 @@
-import os, tempfile, shutil, hashlib
-import pytest
+import os
+import hashlib
 
 from forge_mcp.core.workspace import WorkspaceManager
-from forge_mcp.core.snapshot import take_snapshot, restore_snapshot, list_snapshots
+from forge_mcp.core.snapshot import take_snapshot, restore_snapshot
 from forge_mcp.core.job_log import append, read, changelog
-from forge_mcp.core.paging import require_paging
 
 
 def test_workspace_import_and_path_safety(tmp_path):

@@ -33,7 +33,7 @@ def load_profile(profile_dir: str) -> GameProfile:
     if os.path.isfile(toml_path):
         with open(toml_path, "rb") as f:
             data = tomllib.load(f)
-    name = data.get("name") or os.path.basename(os.path.rstrip(profile_dir, "/"))
+    name = data.get("name") or os.path.basename(profile_dir.rstrip("/"))
     sig_path = os.path.join(profile_dir, "signatures.json")
     signatures = {}
     if os.path.isfile(sig_path):

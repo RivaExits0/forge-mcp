@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable, List, Sequence, Tuple
+from typing import Any, List, Sequence, Tuple
 
 
 def page(items: Sequence[Any], offset: int = 0, limit: int = 100) -> Tuple[List[Any], dict]:

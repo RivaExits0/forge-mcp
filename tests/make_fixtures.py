@@ -27,7 +27,6 @@ def build_pe(path: str, code: bytes = b"\x48\x8b\x05\x11\x22\x33\x44\x90\xcc\x90
     dos[0:2] = b"MZ"
     struct.pack_into("<I", dos, 0x3C, 0x80)
 
-    pe_off = 0x80
     coff = struct.pack("<HHIIIHH",
                        0x8664,      # Machine x64
                        1,           # NumberOfSections

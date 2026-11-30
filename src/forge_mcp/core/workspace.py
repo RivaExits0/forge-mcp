@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
-import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from forge_mcp.core.platform_utils import (
-    safe_relpath as _safe_relpath,
     ensure_dir,
     copy_file,
     sha256_file as _sha256_file,
     read_file,
     write_file,
-    normalize_path,
 )
 
 
@@ -128,7 +124,8 @@ class WorkspaceManager:
     def list(self) -> List[str]:
         out = []
         for n in sorted(os.listdir(self.root)):
-            if os.path.isdir(os.path.join(self.root, n)) and os.path.isfile(os.path.join(self.root, n, "workspace.json")):
+            if (os.path.isdir(os.path.join(self.root, n))
+                    and os.path.isfile(os.path.join(self.root, n, "workspace.json"))):
                 out.append(n)
         return out
 

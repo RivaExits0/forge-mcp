@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from forge_mcp.core.platform_utils import read_file
 
 
 def parse_crash_log(path: str) -> Dict[str, Any]:
-    text = read_file(path)
+    raw = read_file(path)
+    text = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
     exc = re.findall(r"(?:Exception|Error)[: ].*", text)[:20]
     modules = re.findall(r"([A-Za-z0-9_.-]+\.(?:dll|so|dylib))", text)
     stacks = re.findall(r"at .+", text)[:40]
@@ -42,7 +43,7 @@ def find_conflicts(mods: List[str]) -> Dict[str, Any]:
 
 
 def bisect_plan(items: List[str]) -> List[Dict[str, Any]]:
-    plan = []
+    plan: List[Dict[str, Any]] = []
     n = len(items)
     lo, hi = 0, n
     while hi - lo > 1:

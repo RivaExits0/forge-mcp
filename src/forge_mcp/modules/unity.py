@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from forge_mcp.core.platform_utils import read_file, write_file, ensure_dir
+from forge_mcp.core.platform_utils import write_file, ensure_dir
 
 
 def unity_assets(path: str, action: str = "list", entry: Optional[str] = None,
@@ -21,7 +21,10 @@ def unity_assets(path: str, action: str = "list", entry: Optional[str] = None,
     objects = []
     for obj in env.objects:
         try:
-            objects.append({"path_id": obj.path_id, "type": str(obj.type.name) if hasattr(obj.type, "name") else str(obj.type)})
+            objects.append({
+                "path_id": obj.path_id,
+                "type": str(obj.type.name) if hasattr(obj.type, "name") else str(obj.type),
+            })
         except Exception:
             objects.append({"path_id": getattr(obj, "path_id", None), "type": str(type(obj))})
     if action == "list":
