@@ -135,3 +135,35 @@ def test_open_game_rejects_workspace_traversal(tmp_path, monkeypatch):
     result = server.open_game("../escape")
     assert "error" in result
     assert not (tmp_path / "escape").exists()
+
+
+def test_undo_removes_newly_created_file(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    monkeypatch.setattr(server, "MANAGER", WorkspaceManager(root=str(root)))
+    monkeypatch.setitem(server.STATE, "game", "g")
+    server.open_game("g")
+    out = tmp_path / "new.ksy"
+    assert not out.exists()
+    res = json.loads(server.edit("format", "write_template", {
+        "format": "ksy",
+        "schema": {"fields": []},
+        "out_path": str(out),
+    }))
+    assert "error" not in res, res
+    assert out.exists()
+    undone = json.loads(server.undo())
+    assert undone.get("removed") is True, undone
+    assert not out.exists()
+
+
+def test_diagnose_dispatch_uses_module_not_itself(tmp_path, monkeypatch):
+    """The MCP tool named `diagnose` must call the diagnose module."""
+    monkeypatch.setattr(server, "MANAGER", WorkspaceManager(root=str(tmp_path / "root")))
+    monkeypatch.setitem(server.STATE, "game", "g")
+    server.open_game("g")
+    log = tmp_path / "crash.log"
+    log.write_text("Exception: access violation\nat Game.dll+0x1234\n", encoding="utf-8")
+    res = json.loads(server.diagnose("diagnose", "parse_crash_log", {"path": str(log)}))
+    assert "error" not in res, res
+    assert res["exceptions"], res
+    assert "Game.dll" in res["modules"], res

@@ -34,13 +34,16 @@
 
 ### 1. Install
 ```bash
-# From GitHub (recommended)
-pip install git+https://github.com/RivaExits0/forge-mcp.git[full]
+# From GitHub (recommended; extras must be attached to the package name)
+pip install "forge-mcp[full] @ git+https://github.com/RivaExits0/forge-mcp.git@v0.1.1"
+
+# Core install without optional integrations
+pip install "forge-mcp @ git+https://github.com/RivaExits0/forge-mcp.git@v0.1.1"
 
 # Or from source
 git clone https://github.com/RivaExits0/forge-mcp.git
 cd forge-mcp
-pip install -e .[full]          # optional: keystone, UnityPy, kaitaistruct, androguard, lz4
+pip install -e ".[full]"        # optional: keystone, UnityPy, kaitaistruct, androguard, lz4
 ```
 
 ### 2. External Tools (Optional but Recommended)
@@ -200,7 +203,7 @@ forge-mcp/
 │       ├── diagnose.py     # Crash, deps, conflicts, bisect, load order
 │       └── export.py       # IPS/xdelta, Cheat Engine .CT
 ├── profiles/               # Community game adapters
-└── tests/                  # 43 tests (core, hexops, modules, server E2E, security)
+└── tests/                  # 45 tests (core, hexops, modules, server E2E, security)
     ├── fixtures/           # Synthetic PE/APK/table files (no copyrighted content)
     └── make_fixtures.py    # Regenerates fixtures
 ```
@@ -210,8 +213,8 @@ forge-mcp/
 ## 🧪 Development
 
 ```bash
-pip install -e .[full]
-pytest -q                    # 43 tests passing
+pip install -e ".[full]"
+pytest -q                    # 45 tests passing
 python -m forge_mcp.server   # Stdio server (for MCP clients)
 ```
 
@@ -225,7 +228,7 @@ PYTHONPATH=src:tests python -m pytest -v
 ## 📦 Release
 
 - **Latest:** [v0.1.1](https://github.com/RivaExits0/forge-mcp/releases/tag/v0.1.1)
-- **Install from release:** `pip install git+https://github.com/RivaExits0/forge-mcp.git@v0.1.1[full]`
+- **Install from release:** `pip install "forge-mcp[full] @ git+https://github.com/RivaExits0/forge-mcp.git@v0.1.1"`
 
 ### Create Release (run locally)
 ```bash
@@ -244,7 +247,7 @@ git push origin v0.1.1
 | `aapt2 not found` | Install Android SDK build-tools, add to PATH |
 | `Frida not found` | `pip install frida frida-tools` |
 | `Permission denied` on Windows | Run terminal as Administrator or check file permissions |
-| `ModuleNotFoundError` | Run `pip install -e .[full]` |
+| `ModuleNotFoundError` | Run `pip install -e ".[full]"` |
 
 ---
 

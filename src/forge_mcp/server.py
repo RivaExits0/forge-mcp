@@ -24,7 +24,7 @@ from forge_mcp.core.paging import require_paging, page
 from forge_mcp.core.profiles import load_profile, list_profiles
 from forge_mcp.core.external import find_executable, missing_message
 
-from forge_mcp.modules import hexops, pe, apk, unity, unreal, tables, archives, formatlab, dynamic, diagnose, export as export_mod
+from forge_mcp.modules import hexops, pe, apk, unity, unreal, tables, archives, formatlab, dynamic, diagnose as diagnose_mod, export as export_mod
 
 mcp = FastMCP("forge-mcp")
 
@@ -614,15 +614,15 @@ def diagnose(module: str, action: str, params: Optional[Dict[str, Any]] = None) 
     try:
         if module == "diagnose":
             if action == "parse_crash_log":
-                return _to_json(diagnose.parse_crash_log(_validate_path(params["path"])))
+                return _to_json(diagnose_mod.parse_crash_log(_validate_path(params["path"])))
             if action == "check_dependencies":
-                return _to_json(diagnose.check_dependencies(_validate_path(params["game_dir"])))
+                return _to_json(diagnose_mod.check_dependencies(_validate_path(params["game_dir"])))
             if action == "find_conflicts":
-                return _to_json(diagnose.find_conflicts(params.get("mods", [])))
+                return _to_json(diagnose_mod.find_conflicts(params.get("mods", [])))
             if action == "bisect_plan":
-                return _to_json(diagnose.bisect_plan(params.get("items", [])))
+                return _to_json(diagnose_mod.bisect_plan(params.get("items", [])))
             if action == "suggest_load_order":
-                return _to_json(diagnose.suggest_load_order(params.get("mods", [])))
+                return _to_json(diagnose_mod.suggest_load_order(params.get("mods", [])))
         if module == "dynamic":
             if action == "trace_diff":
                 return _to_json(dynamic.trace_diff(_validate_path(params["trace_a"]),
@@ -655,8 +655,14 @@ def undo(snapshot_id: Optional[str] = None, target_path: Optional[str] = None) -
             return _to_json({"error": "no snapshot to restore"})
         restored = restore_snapshot(ws.dir, snapshot_id)
         append(ws.dir, {"action": "undo", "snapshot": snapshot_id, "target": restored})
-        return _to_json({"restored": restored, "snapshot": snapshot_id,
-                         "sha256": sha256_file(restored)})
+        result: Dict[str, Any] = {"restored": restored, "snapshot": snapshot_id}
+        if os.path.isfile(restored):
+            result["sha256"] = sha256_file(restored)
+        else:
+            # A "created" snapshot restores the pre-write state by removing
+            # the file, so there is no content hash to report.
+            result["removed"] = True
+        return _to_json(result)
     except Exception as exc:
         return f"error: {exc}"
 
