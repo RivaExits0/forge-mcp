@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-11-30
+
+### Fixed
+- Reject unsafe workspace names (`../`, absolute paths, separators, Windows
+  reserved device names) so `open_game` can no longer create directories
+  outside the configured workspace root.
+- Safe archive extraction: reject path traversal, absolute member paths,
+  symlinks, hardlinks, device/FIFO entries, excessive entry counts, and
+  decompression bombs for ZIP and TAR archives.
+- Snapshot coverage for `smali_patch`, template writes, archive/APK repacks,
+  Unity/Unreal outputs, Frida scripts, and exported patches/tables.
+- `undo` now records files that did not exist before a write and removes them
+  on restore instead of failing or leaving them behind.
+- Path validation rejects NUL bytes and normalizes input paths consistently.
+- `undo` no longer fails when the snapshot recorded a newly created file;
+  the file is removed and reported with `"removed": true`.
+- `diagnose.parse_crash_log` and the other diagnose actions now dispatch to the
+  diagnose module instead of recursing into the MCP tool with the same name.
+- Corrected the GitHub install commands: extras are attached to the package
+  name (`"forge-mcp[full] @ git+..."`), not to the Git URL.
+
+### Changed
+- README safety section now documents the real boundary: explicit input paths
+  are used as-is, while workspace writes and archive extraction are confined.
+- Test suite expanded from 23 to 45 tests (security regressions included).
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

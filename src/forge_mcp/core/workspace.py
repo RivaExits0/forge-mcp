@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -25,6 +26,33 @@ class PathTraversalError(ValueError):
     pass
 
 
+_WORKSPACE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def validate_workspace_name(name: str) -> str:
+    """Return *name* if it is a safe single-directory workspace name.
+
+    Workspace names are used as directory names below the configured root.
+    Reject separators, absolute paths, dot-only names and Windows reserved
+    device names so a tool argument can never escape the workspace root.
+    """
+    if not isinstance(name, str) or not name:
+        raise ValueError("workspace name must be a non-empty string")
+    if name in (".", "..") or not _WORKSPACE_NAME_RE.fullmatch(name):
+        raise ValueError(
+            "invalid workspace name (use letters, digits, '.', '_' or '-', "
+            "max 128 chars, and do not use path separators)"
+        )
+    if name.split(".", 1)[0].upper() in _WINDOWS_RESERVED:
+        raise ValueError(f"invalid workspace name (reserved device name): {name}")
+    return name
+
+
 def safe_path(workspace: str, *parts: str) -> str:
     """Resolve a path inside workspace; reject traversal."""
     base = os.path.realpath(workspace)
@@ -42,6 +70,10 @@ class Workspace:
     files: Dict[str, str] = field(default_factory=dict)  # logical name -> relative path
     versions: List[str] = field(default_factory=list)
     meta: Dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # Validate on every construction path (create/open/load/direct use).
+        validate_workspace_name(self.name)
 
     @property
     def dir(self) -> str:
