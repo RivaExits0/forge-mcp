@@ -103,3 +103,15 @@ def test_export_changelog(ws_tmp):
                                      "bytes_hex": "90", "dry_run": False})
     cl = server.export("diagnose", "changelog", {})
     assert "hex_patch" in cl
+
+
+def test_export_joblog_list_preserves_multiple_entries(ws_tmp):
+    _open(None)
+    from forge_mcp.core.job_log import append
+
+    for index in range(3):
+        append(os.path.join(ws_tmp, "testgame"), {"action": f"job-{index}"})
+
+    result = json.loads(server.export("joblog", "list", {"offset": 1, "limit": 3}))
+
+    assert [entry["action"] for entry in result["entries"]] == ["job-0", "job-1", "job-2"]

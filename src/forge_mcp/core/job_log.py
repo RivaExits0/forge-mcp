@@ -7,7 +7,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from forge_mcp.core.platform_utils import ensure_dir, read_file, write_file
+from forge_mcp.core.platform_utils import ensure_dir, read_file
 
 
 def _log_path(ws_dir: str) -> str:
@@ -18,7 +18,8 @@ def _log_path(ws_dir: str) -> str:
 def append(ws_dir: str, entry: Dict[str, Any]) -> Dict[str, Any]:
     e = dict(entry)
     e.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-    write_file(_log_path(ws_dir), json.dumps(e, ensure_ascii=False) + "\n", binary=False)
+    with open(_log_path(ws_dir), "a", encoding="utf-8") as log:
+        log.write(json.dumps(e, ensure_ascii=False) + "\n")
     return e
 
 
