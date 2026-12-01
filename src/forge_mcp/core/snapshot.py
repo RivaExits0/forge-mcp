@@ -5,10 +5,25 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from forge_mcp.core.platform_utils import ensure_dir, copy_file, read_file, write_file, sha256_file
+
+
+_SNAPSHOT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def _snapshot_path(snap_dir: str, snapshot_id: str) -> str:
+    """Return a snapshot directory path without allowing path traversal."""
+    if not isinstance(snapshot_id, str) or not _SNAPSHOT_ID_RE.fullmatch(snapshot_id):
+        raise ValueError("invalid snapshot id")
+    base = os.path.realpath(snap_dir)
+    target = os.path.realpath(os.path.join(base, snapshot_id))
+    if target != base and not target.startswith(base + os.sep):
+        raise ValueError("snapshot id escapes snapshot directory")
+    return target
 
 
 def _snap_dir(ws_dir: str) -> str:
@@ -72,7 +87,7 @@ def list_snapshots(ws_dir: str) -> List[Dict[str, Any]]:
 def restore_snapshot(ws_dir: str, snapshot_id: str) -> str:
     """Restore a snapshot over its original target path. Returns target path."""
     snap_dir = _snap_dir(ws_dir)
-    dest = os.path.join(snap_dir, snapshot_id)
+    dest = _snapshot_path(snap_dir, snapshot_id)
     if not os.path.isdir(dest):
         raise FileNotFoundError(f"snapshot not found: {snapshot_id}")
     meta = json.loads(read_file(os.path.join(dest, "meta.json")))
@@ -82,7 +97,7 @@ def restore_snapshot(ws_dir: str, snapshot_id: str) -> str:
         if os.path.isfile(target):
             os.remove(target)
         return target
-    src = os.path.join(dest, base)
+    src = _snapshot_path(dest, base) if base else ""
     if not os.path.isfile(src):
         raise FileNotFoundError(src)
     ensure_dir(os.path.dirname(target))

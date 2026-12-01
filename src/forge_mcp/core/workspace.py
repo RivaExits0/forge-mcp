@@ -155,7 +155,9 @@ class WorkspaceManager:
         rel = ws.files.get(logical)
         if not rel:
             raise KeyError(f"no file registered under logical name {logical!r}")
-        p = os.path.join(ws.dir, rel)
+        # workspace.json is persisted data and may be edited or corrupted;
+        # resolve it through the same symlink/traversal guard as other paths.
+        p = safe_path(ws.dir, rel)
         if not os.path.isfile(p):
             raise FileNotFoundError(p)
         return p
@@ -165,7 +167,7 @@ class WorkspaceManager:
         if not rel:
             return None
         name = os.path.basename(rel)
-        p = os.path.join(ws.dir, "originals", name)
+        p = safe_path(ws.dir, "originals", name)
         return p if os.path.isfile(p) else None
 
 

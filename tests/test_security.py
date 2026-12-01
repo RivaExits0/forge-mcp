@@ -108,6 +108,17 @@ def test_snapshot_of_created_file_is_removed_on_undo(tmp_path):
     assert not target.exists()
 
 
+def test_snapshot_id_cannot_escape_snapshot_directory(tmp_path):
+    wm = WorkspaceManager(root=str(tmp_path / "root"))
+    ws = wm.create("g")
+    outside_meta = tmp_path / "outside-meta.json"
+    outside_meta.write_text(json.dumps({"target": str(tmp_path / "victim")}))
+
+    with pytest.raises(ValueError):
+        restore_snapshot(ws.dir, "../outside-meta.json")
+    assert outside_meta.exists()
+
+
 def test_write_template_takes_snapshot_and_undoes(tmp_path, monkeypatch):
     root = str(tmp_path / "root")
     monkeypatch.setattr(server, "MANAGER", WorkspaceManager(root=root))

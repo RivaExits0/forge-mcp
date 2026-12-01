@@ -1,7 +1,7 @@
 import os
 import hashlib
 
-from forge_mcp.core.workspace import WorkspaceManager
+from forge_mcp.core.workspace import PathTraversalError, WorkspaceManager
 from forge_mcp.core.snapshot import take_snapshot, restore_snapshot
 from forge_mcp.core.job_log import append, read, changelog
 
@@ -24,6 +24,23 @@ def test_workspace_import_and_path_safety(tmp_path):
         assert False
     except Exception:
         pass
+
+
+def test_tampered_workspace_file_registration_cannot_escape(tmp_path):
+    wm = WorkspaceManager(root=str(tmp_path / "wsroot"))
+    ws = wm.create("g1")
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"secret")
+    ws.files["main"] = "../outside.bin"
+    ws.save_meta()
+
+    reopened = wm.open("g1")
+    try:
+        reopened_path = wm.work_path(reopened)
+    except PathTraversalError:
+        pass
+    else:
+        raise AssertionError(f"tampered registration escaped workspace: {reopened_path}")
 
 
 def test_snapshot_undo_hash(tmp_path):
