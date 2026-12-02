@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import zipfile
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
 
 from forge_mcp.core.external import find_executable, run_tool, get_apktool_jar, run_jar
@@ -106,9 +107,23 @@ def apk_manifest(apk_path: str) -> Dict[str, Any]:
                 text = raw.decode("utf-8", "replace")
                 sources.append("zip(plain-xml)")
             else:
-                strings = re.findall(rb"[\x20-\x7e]{4,}", raw)
-                text = "\n".join(s.decode("ascii", "replace") for s in strings)
-                sources.append("zip(binary-axml-strings)")
+                # Prefer the optional androguard decoder for compiled AXML.
+                # The string-pool fallback below cannot reliably recover the
+                # package, SDK or component structure from a real APK.
+                try:
+                    from androguard.core.axml import AXMLPrinter
+                    decoded = AXMLPrinter(raw).get_xml()
+                    text = decoded.decode("utf-8", "replace") if isinstance(decoded, bytes) else str(decoded)
+                    if "<manifest" not in text:
+                        text = ""
+                    else:
+                        sources.append("androguard(binary-axml)")
+                except Exception:
+                    text = ""
+                if not text:
+                    strings = re.findall(rb"[\x20-\x7e]{4,}", raw)
+                    text = "\n".join(s.decode("ascii", "replace") for s in strings)
+                    sources.append("zip(binary-axml-strings)")
         except Exception as e:
             text = ""
             sources.append(f"zip(error: {e})")
@@ -128,6 +143,30 @@ def apk_manifest(apk_path: str) -> Dict[str, Any]:
             native_libs = [n for n in z.namelist() if n.endswith(".so")][:100]
     except Exception:
         pass
+    # When a decoder returned XML, use its element structure instead of broad
+    # regexes that can mistake parentActivity or service-type attributes for
+    # declared components.
+    if "<manifest" in text:
+        try:
+            root = ET.fromstring(text)
+            ns = "http://schemas.android.com/apk/res/android"
+            android_name = f"{{{ns}}}name"
+            pkg = root.get("package") or pkg
+            perms = [name for elem in root.iter("uses-permission")
+                     if (name := elem.get(android_name))]
+            activities = [name for tag in ("activity", "activity-alias")
+                          for elem in root.iter(tag)
+                          if (name := elem.get(android_name))]
+            services = [name for elem in root.iter("service")
+                        if (name := elem.get(android_name))]
+            receivers = [name for elem in root.iter("receiver")
+                         if (name := elem.get(android_name))]
+            exported = sum(
+                elem.get(f"{{{ns}}}exported", "").lower() == "true"
+                for elem in root.iter()
+            )
+        except ET.ParseError:
+            pass
     return {
         "sources": sources,
         "package": pkg,

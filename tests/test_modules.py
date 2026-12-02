@@ -1,4 +1,7 @@
 import os
+import sys
+import types
+import zipfile
 
 
 from forge_mcp.modules import pe, apk, tables
@@ -72,6 +75,44 @@ def test_apk_manifest():
     res = apk.apk_manifest(FIXTURE_APK)
     assert "INTERNET" in " ".join(res["permissions"])
     assert res["raw_excerpt"]
+
+
+def test_apk_manifest_binary_axml_uses_androguard(tmp_path, monkeypatch):
+    xml = (
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+        'package="com.example.realistic">'
+        '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>'
+        '<uses-permission android:name="android.permission.INTERNET"/>'
+        '<application><activity android:name="com.example.MainActivity"/></application>'
+        '</manifest>'
+    )
+
+    class AXMLPrinter:
+        def __init__(self, data):
+            self.data = data
+
+        def get_xml(self):
+            return xml
+
+    androguard = types.ModuleType("androguard")
+    core = types.ModuleType("androguard.core")
+    axml = types.ModuleType("androguard.core.axml")
+    axml.AXMLPrinter = AXMLPrinter
+    core.axml = axml
+    androguard.core = core
+    monkeypatch.setitem(sys.modules, "androguard", androguard)
+    monkeypatch.setitem(sys.modules, "androguard.core", core)
+    monkeypatch.setitem(sys.modules, "androguard.core.axml", axml)
+
+    apk_path = tmp_path / "binary.apk"
+    with zipfile.ZipFile(apk_path, "w") as archive:
+        archive.writestr("AndroidManifest.xml", b"compiled-axml")
+
+    result = apk.apk_manifest(str(apk_path))
+    assert result["sources"] == ["androguard(binary-axml)"]
+    assert result["package"] == "com.example.realistic"
+    assert "android.permission.INTERNET" in result["permissions"]
+    assert "com.example.MainActivity" in result["activities"]
 
 
 def test_smali_search_and_patch(tmp_path):
